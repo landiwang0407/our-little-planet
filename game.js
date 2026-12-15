@@ -132,14 +132,37 @@ async function act(cmd, arg = "", rev = s.rev) {
   if (busy) throw Error("上一项操作还在保存");
   busy = true;
   try {
-    if (net.home) await net.change(cmd, arg, rev);
-    else render(local(s, cmd, arg));
+    if (net.home) {
+      const cast = s.cast_at[s.slot],
+        id = s.id;
+      try {
+        await net.change(cmd, arg, rev);
+      } catch (e) {
+        // 两人的鱼漂相互独立。仅在自己的鱼漂未变化时允许重试。
+        if (
+          !["cast", "catch"].includes(cmd) ||
+          !e.message.includes("家园已更新") ||
+          s.id !== id ||
+          s.cast_at[s.slot] !== cast
+        )
+          throw e;
+        await net.change(cmd, arg, s.rev);
+      }
+    } else render(local(s, cmd, arg));
     ding(880);
   } finally {
     busy = false;
   }
 }
 async function enter(row) {
+  // 旧版空岛采用过示例名。只在首个版本用受限改名操作初始化，保留玩家自定义名字。
+  if (row.pet === "奶糖" && row.rev === 0 && row.slot === 0) {
+    try {
+      row = await net.request("name", "皇子", row.id, row.rev);
+    } catch {
+      row = await net.request("read", "", row.id);
+    }
+  }
   close();
   invite = null;
   history.replaceState(null, "", location.pathname);
@@ -206,6 +229,7 @@ function email() {
 function room() {
   if (!net.home) return rooms();
   const online = view.online();
+  panel.dataset.connection = [net.ready, online, s.full].join();
   let buttons = {};
   if (s.invite) {
     buttons["复制邀请链接"] = async () => {
@@ -228,6 +252,41 @@ function room() {
       toast("送出了一朵花");
     };
   buttons["切换小岛"] = rooms;
+  if (session?.user?.is_anonymous)
+    buttons["绑定邮箱"] = () =>
+      show(
+        "保留访客小岛",
+        "在这台设备上绑定尚未注册的邮箱，打开邮件确认后，回到游戏设置登录密码。",
+        {
+          发送验证邮件: async () => {
+            const { error } = await net.db.auth.updateUser({
+              email: $("#bindEmail").value.trim(),
+            });
+            if (error) throw error;
+            close();
+            toast("请查收验证邮件，确认后重新打开游戏");
+          },
+        },
+        '<input id="bindEmail" type="email" placeholder="你的邮箱">',
+      );
+  else if (session?.user?.email) {
+    buttons["设置密码"] = () =>
+      show(
+        "设置登录密码",
+        "邮箱验证后设置密码，以便换设备登录。",
+        {
+          保存密码: async () => {
+            const { error } = await net.db.auth.updateUser({
+              password: $("#newPassword").value,
+            });
+            if (error) throw error;
+            close();
+            toast("密码已保存");
+          },
+        },
+        '<input type="password" id="newPassword" autocomplete="new-password" placeholder="输入新密码">',
+      );
+  }
   show(
     "双人岛 · " + s.id.slice(0, 6),
     !net.ready
@@ -243,6 +302,7 @@ function room() {
   if (s.invite) $("#code").value = s.invite;
 }
 const duoNames = [
+  "挥手",
   "牵手",
   "拥抱",
   "击掌",
@@ -363,6 +423,12 @@ net.events.addEventListener("reset", () => {
 });
 net.events.addEventListener("warn", (e) => toast(e.detail));
 setInterval(() => {
+  if (
+    panel.open &&
+    $("h2")?.textContent.startsWith("双人岛 · ") &&
+    panel.dataset.connection !== [net.ready, view.online(), s.full].join()
+  )
+    room();
   let msg = net.home
     ? net.ready
       ? view.online()
@@ -374,8 +440,7 @@ setInterval(() => {
   $("#tools button").classList.toggle("live", view.online());
 }, 650);
 function garden() {
-  const rev = s.rev,
-    original = structuredClone(s.beds),
+  const original = structuredClone(s.beds),
     roomId = s.id;
   async function plant(i, arg) {
     const unchanged = () =>
@@ -523,12 +588,13 @@ function go(k, i) {
       ),
     我: () => {
       show(
-        "我的模样",
-        "换一身颜色，去和伙伴见面吧。",
+        "昵称与外观",
+        "点击名字即可修改。昵称最多 8 个字，只有同岛伙伴能看到。",
         {
           保存: () => {
+            if (!$("#nick").value.trim()) throw Error("请先填写昵称");
             profile = {
-              name: $("#nick").value.trim() || "小桃",
+              name: $("#nick").value.trim(),
               hair: $("#hair").selectedIndex,
               color: parseInt($("#color").value.slice(1), 16),
             };
@@ -536,9 +602,10 @@ function go(k, i) {
             view.dress(profile);
             render(s);
             close();
+            toast("你好，" + profile.name + "！");
           },
         },
-        '<input id="nick" maxlength="8"><select id="hair"><option>双马尾</option><option>短发</option><option>丸子头</option></select><input type="color" id="color">',
+        '<label>玩家昵称<input id="nick" autocomplete="off" maxlength="8" placeholder="输入新昵称"></label><select id="hair"><option>双马尾</option><option>短发</option><option>丸子头</option></select><input type="color" id="color">',
       );
       $("#nick").value = profile.name;
       $("#hair").selectedIndex = profile.hair;
@@ -675,7 +742,7 @@ function go(k, i) {
           ? "共享岛自动保存在云端。导出只包含家园快照，不含身份和邀请码。"
           : "练习岛只存在此浏览器。点右侧双人按钮即可开岛。",
         {
-          我的模样: menus.我,
+          昵称与外观: menus.我,
           切换声音: () => {
             localStorage.muted = localStorage.muted === "1" ? "0" : "1";
             close();
@@ -720,6 +787,13 @@ document.addEventListener("click", (e) => {
   if (b) ding(530);
   if (b?.dataset.a) go(b.dataset.a);
 });
+if (!localStorage.getItem("planet.petVersion")) {
+  if (s.pet === "奶糖") {
+    s.pet = "皇子";
+    localStorage.setItem("planet.preview", JSON.stringify(s));
+  }
+  localStorage.setItem("planet.petVersion", "1");
+}
 view.dress(profile);
 render(s);
 view.start(go);
@@ -732,6 +806,13 @@ async function boot() {
     );
 }
 boot().catch(error);
+addEventListener("hashchange", () => {
+  const code = location.hash.match(/^#join=([a-f0-9-]{36})$/i)?.[1];
+  if (code) {
+    invite = code;
+    rooms().catch(error);
+  }
+});
 
 if ("serviceWorker" in navigator && location.protocol === "https:")
   navigator.serviceWorker

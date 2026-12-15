@@ -2,7 +2,7 @@ export const initial = () => ({
   slot: 0,
   rev: 0,
   love: 0,
-  pet: "奶糖",
+  pet: "皇子",
   stars: [],
   coins: 20,
   beds: [null, null, null],

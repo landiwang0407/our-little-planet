@@ -1,4 +1,4 @@
-const cacheName = "little-planet-v1-05";
+const cacheName = "little-planet-v1-06";
 const files = [
   "./",
   "index.html",

@@ -352,7 +352,10 @@ function frame(ms) {
   }
   count++;
   if (now > until) action = "";
-  if (pair && now > pair.at + 5500) pair = null;
+  if (pair && now > pair.at + 5500) {
+    pair = null;
+    if (!free(position.x, position.z)) position.set(0, 0, 1.55);
+  }
   let v = new T.Vector2(
     Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
     Number(keys.has("KeyS")) - Number(keys.has("KeyW")),
@@ -433,13 +436,13 @@ function frame(ms) {
   }
   let anchor = save.slot === 1 && online() ? peer.root.position : position;
   let cp = cat.root.position,
-    dx = anchor.x - cp.x,
-    dz = anchor.z - cp.z,
+    dx = (pair ? pair.x + 2.04 : anchor.x) - cp.x,
+    dz = (pair ? pair.z + 0.43 : anchor.z) - cp.z,
     dist = Math.hypot(dx, dz);
   if (now > petEnd) petAct = "";
-  const follow = dist > 1.59 && petAct !== "睡觉";
+  const follow = dist > (pair ? 0.18 : 1.59) && petAct !== "睡觉";
   if (follow) {
-    let k = Math.min(dt * 5, dist - 1.4) / dist;
+    let k = Math.min(dt * 5, dist - (pair ? 0.12 : 1.4)) / dist;
     cp.x += dx * k;
     cp.z += dz * k;
     cat.root.rotation.y = Math.atan2(dx, dz);
@@ -473,9 +476,11 @@ function frame(ms) {
       callback("星星", i);
   });
   const near = spots.find(([, x, z]) => distance(x, z) < 1.82)?.[0] || "猫咪";
-  if ($("#act").dataset.a !== near) {
+  if ($("#act").dataset.a !== near || $("#act").dataset.pet !== save.pet) {
+    $("#act").dataset.pet = save.pet;
     $("#act").dataset.a = near;
-    $("#act").textContent = near === "猫咪" ? "摸摸小猫" : "探索 · " + near;
+    $("#act").textContent =
+      near === "猫咪" ? "摸摸" + save.pet : "探索 · " + near;
   }
   const target = new T.Vector3(
     pair && now >= pair.at ? pair.x : position.x,
@@ -492,5 +497,25 @@ function frame(ms) {
     .add(target);
   effects(dt, now / 1000, save.weather, player, cat, peer, a, petAct);
   camera.lookAt(target);
+  camera.updateMatrixWorld();
+  const label = $("#peerName");
+  label.hidden = true;
+  if (online()) {
+    const point = peer.root.position.clone();
+    point.y += 2.45;
+    point.project(camera);
+    if (
+      point.z < 1 &&
+      point.z > -1 &&
+      Math.abs(point.x) < 0.96 &&
+      Math.abs(point.y) < 0.96
+    ) {
+      label.hidden = false;
+      const name = String(remote.name || "伙伴").slice(0, 8);
+      if (label.textContent !== name) label.textContent = name;
+      label.style.left = (point.x + 1) * 50 + "%";
+      label.style.top = (1 - point.y) * 50 + "%";
+    }
+  }
   renderer.render(scene, camera);
 }
