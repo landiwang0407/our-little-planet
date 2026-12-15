@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+  /><meta name="theme-color" content="#94dedb" /><link
+    rel="manifest"
+    href="manifest.webmanifest"
+  /><link rel="apple-touch-icon" href="icon-192.png" /><title>
+    我们的小小星球</title
+  ><link rel="icon" href="icon.svg" /><link rel="stylesheet" href="style.css" />
+  <body>
+    <canvas id="world"></canvas>
+    <main id="hud">
+      <div id="bar">
+        <button id="me" data-a="我">
+          <span id="portrait">🌷</span><span id="name"></span></button
+        ><button data-a="背包" id="money"></button
+        ><button data-a="天气" id="time"></button>
+      </div>
+      <div id="tools"></div>
+      <button id="quest" data-a="任务"></button>
+      <div id="stick"><i></i></div>
+      <div id="controls">
+        <button data-a="动作" id="emote"></button
+        ><button data-a="跳" id="jump"></button>
+      </div>
+      <button id="act"></button>
+      <div id="place"></div>
+    </main>
+    <div id="toast"></div>
+    <dialog id="panel"></dialog>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
